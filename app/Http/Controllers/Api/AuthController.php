@@ -84,16 +84,21 @@ class AuthController extends Controller
     {
         $fields = $request->validate([
             'email' => 'required|string|email',
-            'password' => 'required|string'
+            'password' => 'required|string',
         ]);
 
+        // البحث عن المستخدم
         $user = User::where('email', $fields['email'])->first();
 
         if (!$user || !Hash::check($fields['password'], $user->password)) {
             return response()->json(['message' => 'Invalid credentials'], 401);
         }
 
-         $token = $user->createToken('auth_token', [$user->type])->plainTextToken;
+        // مسح أي توكن قديم لنفس المستخدم (اختياري)
+        $user->tokens()->delete();
+
+        // إنشاء توكن جديد
+        $token = $user->createToken('auth_token')->plainTextToken;
 
         return response()->json([
             'message' => 'Login successful',
@@ -101,12 +106,19 @@ class AuthController extends Controller
             'token' => $token
         ], 200);
     }
-
     //   Logout
+
+
     public function logout(Request $request)
     {
+        // مسح كل التوكنات المرتبطة بالمستخدم الحالي
         $request->user()->tokens()->delete();
-        return response()->json(['message' => 'Logged out successfully']);
+
+        // إعادة توليد CSRF token و session (لو تستخدم session)
+        // $request->session()->invalidate();
+        // $request->session()->regenerateToken();
+
+        return response()->json(['message' => 'Logged out successfully'], 200);
     }
 
     //   Forgot Password (Send 6-digit code)

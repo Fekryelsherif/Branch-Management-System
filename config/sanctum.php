@@ -15,11 +15,14 @@ return [
     |
     */
 
-    'stateful' => explode(',', env('SANCTUM_STATEFUL_DOMAINS', sprintf(
-        '%s%s',
-        'localhost,localhost:3000,127.0.0.1,127.0.0.1:8000,::1',
-        Sanctum::currentApplicationUrlWithPort()
-    ))),
+ //  'stateful' => explode(',', env('SANCTUM_STATEFUL_DOMAINS', 'localhost,127.0.0.1,192.168.1.20,192.168.1.20:3000,localhost:3000')),
+
+ 'stateful' => [
+    'localhost',
+    '127.0.0.1',
+    '192.168.1.20',
+    '192.168.1.*',
+],
 
     /*
     |--------------------------------------------------------------------------

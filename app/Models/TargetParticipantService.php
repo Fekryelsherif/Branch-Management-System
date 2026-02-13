@@ -20,4 +20,10 @@ class TargetParticipantService extends Model
     {
         return $this->belongsTo(Service::class, 'service_id');
     }
+
+    public function targetParticipant()
+{
+    return $this->belongsTo(TargetParticipant::class, 'target_participant_id');
+}
+
 }

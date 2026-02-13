@@ -14,6 +14,7 @@ class ChallengeParticipant extends Model
         'employee_id',
         'progress',
         'status',
+        
     ];
 
     public function challenge()

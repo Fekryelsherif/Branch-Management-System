@@ -15,7 +15,7 @@ class BranchManagerMiddleware
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if (!auth()->check() || auth()->user()->type !== 'branch_manager') {
+        if (!auth()->check() || auth()->user()->type !== 'branch-manager') {
             return response()->json(['message' => 'Access denied. Branch Managers only.'], 403);
         }
         return $next($request);

@@ -7,16 +7,37 @@ use Illuminate\Http\Request;
 use App\Models\Client;
 use App\Models\Service;
 use App\Models\City;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 class ClientController extends Controller
 {
-    // GET all clients
-    public function index() {
-        return Client::with(['services','city'])->get();
+    /**
+     * GET all clients - للعملاء الخاصين بالموظف فقط
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $clients = Client::with(['services', 'city'])
+            ->where('created_by', $user->id)
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        return response()->json([
+            'count' => $clients->count(),
+            'clients' => $clients
+        ]);
     }
 
-    // POST create client
-    public function store(Request $request) {
+    /**
+     * POST create client - العميل يضاف للموظف اللي عامله
+     */
+    public function store(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:clients,email',
@@ -26,223 +47,337 @@ class ClientController extends Controller
             'location' => 'nullable|string',
             'notes' => 'nullable|string',
             'city_id' => 'required|exists:cities,id',
-            'services' => 'array',
+            'services' => 'sometimes|array',
             'services.*' => 'exists:services,id',
-            'created_by' => 'required|exists:users,id',
         ]);
+
+        // إضافة الموظف اللي عامل العميل
+        $data['created_by'] = $user->id;
 
         $client = Client::create($data);
 
-        // dd($request->services);
-
         if (isset($data['services'])) {
-        $client->services()->sync($data['services']);
-      }
+            $client->services()->sync($data['services']);
+        }
 
-// رجّع الـ client مع كل العلاقات
-      return response()->json($client->load('services', 'city'), 201);
+        return response()->json([
+            'message' => '✅ تم إنشاء العميل بنجاح',
+            'client' => $client->load('services', 'city')
+        ], 201);
     }
 
-    // GET single client
-    public function show($id) {
-        $client = Client::with(['services','city'])->findOrFail($id);
-        return response()->json($client);
+    /**
+     * GET single client - فقط إذا كان العميل تابع للموظف
+     */
+    public function show(Request $request, $id): JsonResponse
+    {
+        $user = $request->user();
+
+        $client = Client::with(['services', 'city'])
+            ->where('created_by', $user->id)
+            ->findOrFail($id);
+
+        return response()->json([
+            'client' => $client
+        ]);
     }
 
-    // PUT update client
-    public function update(Request $request, $id) {
-        $client = Client::findOrFail($id);
+    /**
+     * PUT update client - فقط إذا كان العميل تابع للموظف
+     */
+    public function update(Request $request, $id): JsonResponse
+    {
+        $user = $request->user();
+
+        // التأكد من أن العميل تابع للموظف
+        $client = Client::where('created_by', $user->id)
+            ->findOrFail($id);
 
         $data = $request->validate([
             'name' => 'sometimes|string|max:255',
-            'email' => 'sometimes|email|unique:clients,email,'.$id,
+            'email' => 'sometimes|email|unique:clients,email,' . $id,
             'phone' => 'sometimes|string|max:20',
             'national_id' => 'nullable|string|max:50',
             'address' => 'sometimes|string',
             'location' => 'nullable|string',
             'notes' => 'nullable|string',
             'city_id' => 'sometimes|exists:cities,id',
-            'services' => 'array',
+            'services' => 'sometimes|array',
             'services.*' => 'exists:services,id',
-            'created_by' => 'sometimes|exists:users,id',
         ]);
 
         $client->update($data);
 
-        if(isset($data['services'])) {
+        if (isset($data['services'])) {
             $client->services()->sync($data['services']);
         }
 
-        return response()->json($client->load('services','city'));
+        return response()->json([
+            'message' => '✅ تم تحديث بيانات العميل بنجاح',
+            'client' => $client->load('services', 'city')
+        ]);
     }
 
-    // DELETE client
-    public function destroy($id) {
-        $client = Client::findOrFail($id);
+    /**
+     * DELETE client - فقط إذا كان العميل تابع للموظف
+     */
+    public function destroy(Request $request, $id): JsonResponse
+    {
+        $user = $request->user();
+
+        // التأكد من أن العميل تابع للموظف
+        $client = Client::where('created_by', $user->id)
+            ->findOrFail($id);
+
         $client->services()->detach();
         $client->delete();
 
-        return response()->json(['message'=>'Client deleted successfully']);
+        return response()->json([
+            'message' => '✅ تم حذف العميل بنجاح'
+        ]);
     }
 
+    // _____________________________________***_____________________________________
 
-
-
-
-//_____________________________________***_____________________________________
-
-
-
-
-
-
-// Functions of Clients & Services
-//   1. إضافة ربط بين عملاء وخدمات
-    public function storeClientService(Request $request)
+    /**
+     * Functions of Clients & Services
+     * 1. إضافة ربط بين عملاء وخدمات - للعملاء الخاصين بالموظف فقط
+     */
+    public function storeClientService(Request $request): JsonResponse
     {
+        $user = $request->user();
+
         $data = $request->validate([
             'client_ids' => 'required|array',
             'client_ids.*' => 'exists:clients,id',
             'service_ids' => 'required|array',
             'service_ids.*' => 'exists:services,id',
-
         ]);
 
-        foreach ($data['client_ids'] as $clientId) {
+        // التحقق من أن العملاء مملوكين للموظف الحالي
+        $userClients = Client::where('created_by', $user->id)
+            ->whereIn('id', $data['client_ids'])
+            ->pluck('id')
+            ->toArray();
+
+        if (count($userClients) !== count($data['client_ids'])) {
+            return response()->json([
+                'message' => '❌ بعض العملاء المحددين غير موجودين أو لا تملك صلاحية الوصول إليهم'
+            ], 403);
+        }
+
+        foreach ($userClients as $clientId) {
             $client = Client::find($clientId);
             $client->services()->syncWithoutDetaching($data['service_ids']);
         }
 
-        return response()->json(['message' => 'تم ربط العملاء بالخدمات بنجاح']);
+        return response()->json([
+            'message' => '✅ تم ربط العملاء بالخدمات بنجاح'
+        ]);
     }
 
-    //   2. عرض كل العملاء مع الخدمات المرتبطة بيهم
-    public function indexOfClientService()
+    /**
+     * 2. عرض كل العملاء مع الخدمات المرتبطة بيهم - للعملاء الخاصين بالموظف فقط
+     */
+    public function indexOfClientService(Request $request): JsonResponse
     {
-        $clients = Client::with('services:id,name')->get(['id', 'name']);
-        return response()->json($clients);
+        $user = $request->user();
+
+        $clients = Client::with('services:id,name')
+            ->where('created_by', $user->id)
+            ->get(['id', 'name']);
+
+        return response()->json([
+            'count' => $clients->count(),
+            'clients' => $clients
+        ]);
     }
 
-
-     //   عرض كل العملاء مع الخدمات المرتبطة بيهم
-    public function indexClients()
+    /**
+     * عرض كل العملاء مع الخدمات المرتبطة بيهم - للعملاء الخاصين بالموظف فقط
+     */
+    public function indexClients(Request $request): JsonResponse
     {
-        $clients = Client::with('services:id,name')->get(['id', 'name']);
-        return response()->json($clients);
+        $user = $request->user();
+
+        $clients = Client::with('services:id,name')
+            ->where('created_by', $user->id)
+            ->get(['id', 'name', 'email', 'phone']);
+
+        return response()->json([
+            'count' => $clients->count(),
+            'clients' => $clients
+        ]);
     }
 
-    //   عرض كل الخدمات مع العملاء المرتبطين بيها
-    public function indexServices()
+    /**
+     * عرض كل الخدمات مع العملاء المرتبطين بيها - للعملاء الخاصين بالموظف فقط
+     */
+    public function indexServices(Request $request): JsonResponse
     {
-        $services = Service::with('clients:id,name')->get(['id', 'name']);
-        return response()->json($services);
+        $user = $request->user();
+
+        $services = Service::with(['clients' => function ($query) use ($user) {
+            $query->where('created_by', $user->id)->select('clients.id', 'name');
+        }])->get(['id', 'name']);
+
+        return response()->json([
+            'count' => $services->count(),
+            'services' => $services
+        ]);
     }
 
-    //   تعديل الخدمات المرتبطة بعميل معيّن
-    public function updateClientServices(Request $request, $clientId)
+    /**
+     * تعديل الخدمات المرتبطة بعميل معيّن - فقط إذا كان العميل مملوك للموظف
+     */
+    public function updateClientServices(Request $request, $clientId): JsonResponse
     {
+        $user = $request->user();
+
+        $client = Client::where('created_by', $user->id)
+            ->findOrFail($clientId);
+
         $data = $request->validate([
             'service_ids' => 'required|array',
             'service_ids.*' => 'exists:services,id',
         ]);
 
-        $client = Client::findOrFail($clientId);
         $client->services()->sync($data['service_ids']);
 
         return response()->json([
-            'message' => 'تم تحديث الخدمات الخاصة بالعميل بنجاح',
+            'message' => '✅ تم تحديث الخدمات الخاصة بالعميل بنجاح',
             'client' => $client->load('services:id,name'),
         ]);
     }
 
-    //   تعديل العملاء المرتبطين بخدمة معيّنة
-    public function updateServiceClients(Request $request, $serviceId)
+    /**
+     * تعديل العملاء المرتبطين بخدمة معيّنة - للعملاء الخاصين بالموظف فقط
+     */
+    public function updateServiceClients(Request $request, $serviceId): JsonResponse
     {
+        $user = $request->user();
+
         $data = $request->validate([
             'client_ids' => 'required|array',
             'client_ids.*' => 'exists:clients,id',
         ]);
 
+        // التحقق من أن العملاء مملوكين للموظف الحالي
+        $userClients = Client::where('created_by', $user->id)
+            ->whereIn('id', $data['client_ids'])
+            ->pluck('id')
+            ->toArray();
+
+        if (count($userClients) !== count($data['client_ids'])) {
+            return response()->json([
+                'message' => '❌ بعض العملاء المحددين غير موجودين أو لا تملك صلاحية الوصول إليهم'
+            ], 403);
+        }
+
         $service = Service::findOrFail($serviceId);
-        $service->clients()->sync($data['client_ids']);
+
+        // ربط فقط العملاء الخاصين بالموظف
+        $service->clients()->sync($userClients);
 
         return response()->json([
-            'message' => 'تم تحديث العملاء المرتبطين بالخدمة بنجاح',
-            'service' => $service->load('clients:id,name'),
+            'message' => '✅ تم تحديث العملاء المرتبطين بالخدمة بنجاح',
+            'service' => $service->load(['clients' => function ($query) use ($user) {
+                $query->where('created_by', $user->id)->select('clients.id', 'name');
+            }]),
         ]);
     }
 
-    //   حذف العلاقة بين عميل وخدمة (لو عايز Function Delete)
-    public function detachServiceFromClient($clientId, $serviceId)
+    /**
+     * حذف العلاقة بين عميل وخدمة - فقط إذا كان العميل مملوك للموظف
+     */
+    public function detachServiceFromClient(Request $request, $clientId, $serviceId): JsonResponse
     {
-        $client = Client::findOrFail($clientId);
+        $user = $request->user();
+
+        $client = Client::where('created_by', $user->id)
+            ->findOrFail($clientId);
+
         $client->services()->detach($serviceId);
 
         return response()->json([
-            'message' => 'تم إزالة الخدمة من العميل بنجاح',
+            'message' => '✅ تم إزالة الخدمة من العميل بنجاح',
         ]);
     }
 
+    // _____________________________________***_____________________________________
 
-
-
-
-
-//_____________________________________***_____________________________________
-
-
-
-
-
-
-// profile functions
-
-  public function profile(Request $request)
-{
-    $user = $request->user()->makeHidden(['email_verified_at']);
-    return response()->json($user);
-}
-
-/**
- *  تحديث بيانات المستخدم الحالي
- */
-public function updateProfile(Request $request)
-{
-    $user = $request->user();
-
-    //   تحقق من البيانات الجديدة
-    $data = $request->validate([
-        'fname' => 'sometimes|string|max:50',
-        'lname' => 'sometimes|string|max:50',
-        'email' => 'sometimes|email|unique:users,email,' . $user->id,
-        'password' => 'sometimes|min:6|confirmed',
-    ]);
-
-    //   تحديث البيانات
-    if (isset($data['password'])) {
-        $data['password'] = bcrypt($data['password']);
+    /**
+     * Profile functions
+     */
+    public function profile(Request $request): JsonResponse
+    {
+        $user = $request->user()->makeHidden(['email_verified_at']);
+        return response()->json(['user' => $user]);
     }
 
-    $user->update($data);
+    /**
+     * تحديث بيانات المستخدم الحالي
+     */
+    public function updateProfile(Request $request): JsonResponse
+    {
+        $user = $request->user();
 
-    return response()->json([
-        'message' => 'تم تحديث الملف الشخصي بنجاح',
-        'user' => $user->makeHidden(['email_verified_at']),
-    ]);
-}
+        $data = $request->validate([
+            'fname' => 'sometimes|string|max:50',
+            'lname' => 'sometimes|string|max:50',
+            'email' => 'sometimes|email|unique:users,email,' . $user->id,
+            'password' => 'sometimes|min:6|confirmed',
+        ]);
 
-/**
- *  حذف حساب المستخدم الحالي
- */
-public function deleteProfile(Request $request)
-{
-    $user = $request->user();
+        if (isset($data['password'])) {
+            $data['password'] = bcrypt($data['password']);
+        }
 
-    $user->tokens()->delete(); // حذف التوكنز الخاصة بالمستخدم
-    $user->delete(); // حذف المستخدم نفسه
+        $user->update($data);
 
-    return response()->json([
-        'message' => 'تم حذف الحساب بنجاح'
-    ]);
-}
+        return response()->json([
+            'message' => '✅ تم تحديث الملف الشخصي بنجاح',
+            'user' => $user->makeHidden(['email_verified_at']),
+        ]);
+    }
+
+    /**
+     * حذف حساب المستخدم الحالي
+     */
+    public function deleteProfile(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        // حذف جميع العملاء التابعين لهذا الموظف أولاً
+        Client::where('created_by', $user->id)->delete();
+
+        $user->tokens()->delete();
+        $user->delete();
+
+        return response()->json([
+            'message' => '✅ تم حذف الحساب وجميع البيانات المرتبطة به بنجاح'
+        ]);
+    }
+
+    /**
+     * إحصائيات العملاء للموظف الحالي
+     */
+    public function clientStats(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $totalClients = Client::where('created_by', $user->id)->count();
+        $clientsWithServices = Client::where('created_by', $user->id)
+            ->whereHas('services')
+            ->count();
+        $recentClients = Client::where('created_by', $user->id)
+            ->where('created_at', '>=', now()->subDays(30))
+            ->count();
+
+        return response()->json([
+            'total_clients' => $totalClients,
+            'clients_with_services' => $clientsWithServices,
+            'recent_clients' => $recentClients,
+        ]);
+    }
 }

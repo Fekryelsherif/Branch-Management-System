@@ -116,33 +116,69 @@ class EmployeeDashboardController extends Controller
     /**
      * 3️⃣ أداء الموظف في الخدمات (أسماء الخدمات وعددها ونسبتها)
      */
-    public function employeeServicePerformance(Request $request)
-    {
-        $employee = $request->user();
+public function employeeServiceDetails(Request $request)
+{
+    $employee = $request->user();
 
-        $services = DB::table('sale_items')
-            ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
-            ->join('services', 'sale_items.service_id', '=', 'services.id')
-            ->where('sales.employee_id', $employee->id)
-            ->select('services.name', DB::raw('SUM(sale_items.quantity) as total_quantity'))
-            ->groupBy('services.name')
-            ->get();
-
-        $totalSold = $services->sum('total_quantity');
-
-        $services = $services->map(function ($s) use ($totalSold) {
-            $s->percent = $totalSold > 0 ? round(($s->total_quantity / $totalSold) * 100, 2) : 0;
+    // جلب كل الخدمات التي تم تعيينها للموظف في التارجت مع فلترة على المبيعات الخاصة به فقط
+    $services = DB::table('target_participant_services as tps')
+        ->join('target_participants as tp', 'tps.target_participant_id', '=', 'tp.id')
+        ->join('services as s', 'tps.service_id', '=', 's.id')
+        ->where('tp.employee_id', $employee->id)
+        ->select(
+            's.id',
+            's.name',
+            'tps.sold',
+            'tps.target_quantity'
+        )
+        ->get()
+        ->map(function ($s) {
+            // النسبة المئوية لكل خدمة على حدة
+            $s->percent = $s->target_quantity > 0
+                ? round(($s->sold / $s->target_quantity) * 100, 2)
+                : 0;
             return $s;
         });
 
-        $topService = $services->sortByDesc('total_quantity')->first();
+    $topService = $services->sortByDesc('percent')->first();
 
-        return response()->json([
-            'services' => $services,
-            'top_service' => $topService,
-            'total_sold' => $totalSold,
-        ]);
-    }
+    return response()->json([
+        'services' => $services,
+        'top_service' => $topService,
+    ]);
+}
+
+public function employeeChallengePerformance(Request $request)
+{
+    $employee = $request->user();
+
+    $services = DB::table('challenge_participant_services as cps')
+        ->join('challenge_participants as cp', 'cps.challenge_participant_id', '=', 'cp.id')
+        ->join('services as s', 'cps.service_id', '=', 's.id')
+        ->where('cp.employee_id', $employee->id)
+        ->select(
+            's.id',
+            's.name',
+            'cps.sold',
+            'cps.target_quantity'
+        )
+        ->get()
+        ->map(function ($s) {
+            $s->percent = $s->target_quantity > 0
+                ? round(($s->sold / $s->target_quantity) * 100, 2)
+                : 0;
+            return $s;
+        });
+
+    $topService = $services->sortByDesc('percent')->first();
+
+    return response()->json([
+        'services' => $services,
+        'top_service' => $topService,
+    ]);
+}
+
+
 
     /**
      * 4️⃣ تفاصيل المبيعات للموظف

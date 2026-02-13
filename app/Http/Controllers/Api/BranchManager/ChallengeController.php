@@ -35,7 +35,7 @@ class ChallengeController extends Controller
             'participants.employee',
             'participants.services.service'
         ])
-            ->where('branch-manager_id', $user->id)
+            ->where('branch_manager_id', $user->id)
             ->latest()
             ->get();
 
@@ -85,7 +85,7 @@ class ChallengeController extends Controller
             // ✅ إنشاء التحدي
             $challenge = Challenge::create([
                 'branch_id' =>  $branch->id,
-                'branch-manager_id' => $user->id,
+                'branch_manager_id' => $user->id,
                 'title' => $data['title'],
                 'description' => $data['description'] ?? null,
                 'reward' => $data['reward'],
@@ -192,7 +192,7 @@ class ChallengeController extends Controller
         $this->ensureIsBranchManager($user);
 
         $challenge = Challenge::where('id', $id)
-            ->where('branch-manager_id', $user->id)
+            ->where('branch_manager_id', $user->id)
             ->firstOrFail();
 
         $data = $request->validate([
@@ -219,7 +219,7 @@ class ChallengeController extends Controller
         $this->ensureIsBranchManager($user);
 
         $challenge = Challenge::where('id', $id)
-            ->where('branch-manager_id', $user->id)
+            ->where('branch_manager_id', $user->id)
             ->firstOrFail();
 
         $challenge->delete();
@@ -239,7 +239,7 @@ class ChallengeController extends Controller
         ]);
 
         $challenge = Challenge::where('id', $id)
-            ->where('branch-manager_id', $user->id)
+            ->where('branch_manager_id', $user->id)
             ->firstOrFail();
 
         $branchId = $challenge->branch_id;
@@ -291,7 +291,7 @@ class ChallengeController extends Controller
         $this->ensureIsBranchManager($user);
 
         $challenge = Challenge::where('id', $id)
-            ->where('branch-manager_id', $user->id)
+            ->where('branch_manager_id', $user->id)
             ->firstOrFail();
 
         $participant = $challenge->participants()->where('employee_id', $employeeId)->first();
@@ -302,4 +302,88 @@ class ChallengeController extends Controller
 
         return response()->json(['message' => 'Participant removed successfully']);
     }
+
+        /**
+     *  الموظف يشوف كل التحديات الخاصة بيه
+     */
+    public function myChallenges(Request $request)
+    {
+        $user = $request->user();
+
+        if ($user->type !== 'employee') {
+            return response()->json(['message' => '❌ غير مصرح لك.'], 403);
+        }
+
+        $challenges = Challenge::whereHas('participants', function ($q) use ($user) {
+            $q->where('employee_id', $user->id);
+        })
+            ->with(['services', 'branch', 'participants.services'])
+            ->latest()
+            ->get();
+
+        return response()->json([
+            'message' => '✅ تم استرجاع تحدياتك بنجاح.',
+            'challenges' => $challenges
+        ]);
+    }
+
+    /**
+     *  الموظف يشوف تحدي معين بالـ ID (لو مشارك فيه)
+     */
+    public function showMyChallenge(Request $request, $id)
+    {
+        $user = $request->user();
+
+        if ($user->type !== 'employee') {
+            return response()->json(['message' => '❌ غير مصرح لك.'], 403);
+        }
+
+        $challenge = Challenge::with(['services', 'branch', 'participants.services.service'])
+            ->whereHas('participants', function ($q) use ($user) {
+                $q->where('employee_id', $user->id);
+            })
+            ->findOrFail($id);
+
+        return response()->json([
+            'message' => '✅ تم استرجاع بيانات التحدي.',
+            'challenge' => $challenge
+        ]);
+    }
+
+    /**
+     *  مدير الفرع يشوف كل التحديات الخاصة بموظف معين في فرعه
+     */
+    public function employeeChallenges(Request $request, $employeeId)
+    {
+        $user = $request->user();
+
+       if (!in_array($user->type, ['branch-manager', 'region-manager'])) {
+        return response()->json(['message' => '❌ غير مصرح لك بعرض التارجت.'], 403);
+    }
+
+        // تأكد أن الموظف من نفس فرع المدير
+        $employee = User::where('id', $employeeId)
+            ->where('branch_id', $user->branch_id)
+            ->where('type', 'employee')
+            ->first();
+
+        if (!$employee) {
+            return response()->json(['message' => '⚠️ هذا الموظف ليس تابعاً لفرعك.'], 403);
+        }
+
+        $challenges = Challenge::whereHas('participants', function ($q) use ($employeeId) {
+            $q->where('employee_id', $employeeId);
+        })
+            ->where('branch_manager_id', $user->id)
+            ->with(['services', 'participants.services'])
+            ->latest()
+            ->get();
+
+        return response()->json([
+            'message' => '✅ تم استرجاع التحديات الخاصة بالموظف.',
+            'employee' => $employee->only(['id', 'fname', 'lname']),
+            'challenges' => $challenges
+        ]);
+    }
+
 }

@@ -75,13 +75,12 @@ use Illuminate\Support\Facades\Route;
 //_____________________________________***_____________________________________
 //Authenticated Routes for Employee
 
-Route::prefix('employee')->group(function () {
+
         Route::post('/register', [AuthController::class, 'registerEmployee']);
         Route::post('/login', [AuthController::class, 'login']);
-        Route::post('/logout', [AuthController::class, 'logout'])->middleware(['auth:sanctum', 'employee']);
+        Route::post('/logout', [AuthController::class, 'logout'])->middleware(['auth:sanctum']);
         // Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
         // Route::post('/reset-password', [AuthController::class, 'resetPassword']);
- });
 
 
  //_____________________________________***_____________________________________
@@ -139,12 +138,20 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('notes', [NoteController::class, 'store']);
     Route::get('notes', [NoteController::class, 'index']);
     Route::put('notes/{id}/review', [NoteController::class, 'markReviewed']);
+    Route::get('my-notes', [NoteController::class, 'myNotes']);
+    Route::get('my-notes/{id}', [NoteController::class, 'show']);
+    Route::put('my-notes/{id}', [NoteController::class, 'update']);
+    Route::delete('my-notes/{id}', [NoteController::class, 'destroy']);
 
     // Loans
     Route::post('loans', [LoanController::class, 'store']);
     Route::get('loans', [LoanController::class, 'index']);
     Route::put('loans/{id}/approve', [LoanController::class, 'approve']);
     Route::put('loans/{id}/reject', [LoanController::class, 'reject']);
+    Route::get('my-loans', [LoanController::class, 'myLoans']);
+    Route::get('my-loans/{id}', [LoanController::class, 'show']);
+    Route::put('my-loans/{id}', [LoanController::class, 'update']);
+    Route::delete('my-loans/{id}', [LoanController::class, 'destroy']);
 
     // Notifications
     Route::get('notifications', [NotificationController::class, 'all']);
@@ -156,6 +163,25 @@ Route::middleware('auth:sanctum')->group(function () {
 
 
 
+
+
+
+
+
+
+//_________________________________________________________________________
+
+Route::middleware('auth:sanctum')->group(function () {
+Route::get('/employee/my-targets', [TargetController::class, 'myTargets']);
+Route::get('/employee/my-targets/{id}', [TargetController::class, 'showMyTarget']);
+
+});
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/employee/my_challenges', [App\Http\Controllers\Api\BranchManager\ChallengeController::class, 'myChallenges']);
+    Route::get('/employee/my_challenges/{id}', [App\Http\Controllers\Api\BranchManager\ChallengeController::class, 'showMyChallenge']);
+
+});
 
 
 //___________________________________***_____________________________________
@@ -173,7 +199,10 @@ Route::prefix('employee')->middleware('auth:sanctum')->group(function () {
 Route::middleware('auth:sanctum')->prefix('employee')->group(function () {
     Route::get('dashboard/overview', [EmployeeDashboardController::class, 'employeeOverview']);
     Route::get('dashboard/performance', [EmployeeDashboardController::class, 'employeePerformanceDetails']);
-    Route::get('dashboard/services', [EmployeeDashboardController::class, 'employeeSoldServices']);
+    Route::get('dashboard/services', [EmployeeDashboardController::class, 'employeeServiceDetails']);
+
+    //Route::get('dashboard/challenge/services', [EmployeeDashboardController::class, 'employeeChallengePerformance']);
+
     Route::get('dashboard/sales', [EmployeeDashboardController::class, 'employeeSalesDetails']);
     Route::get('dashboard/export/csv', [EmployeeDashboardController::class, 'exportEmployeeDashboardCsv']);
     Route::get('dashboard/export/pdf', [EmployeeDashboardController::class, 'exportEmployeeDashboardpdf']);
@@ -195,6 +224,9 @@ Route::middleware('auth:sanctum')->prefix('branch-manager')->group(function(){
     Route::get('/targets/{id}', [TargetController::class,'show']);
     Route::put('/targets/{id}', [TargetController::class,'update']);
     Route::delete('/targets/{id}', [TargetController::class,'destroy']);
+    Route::get('/targets/employee/{employeeId}', [TargetController::class, 'getEmployeeTargets']);
+
+
     // Route::get('/targets/{id}/export/pdf', [TargetController::class,'exportPdf']);
     // Route::get('/targets/{id}/export/csv', [TargetController::class,'exportCsv']);
 });
@@ -213,7 +245,7 @@ Route::middleware(['auth:sanctum'])->prefix('branch-manager')->group(function ()
     Route::get('challenges/{id}', [ChallengeController::class, 'show']);          // عرض تحدي معين
     Route::put('challenges/{id}', [ChallengeController::class, 'update']);        // تعديل تحدي
     Route::delete('challenges/{id}', [ChallengeController::class, 'destroy']);    // حذف تحدي
-
+    Route::get('/employee_challenges/{employeeId}', [ChallengeController::class, 'employeeChallenges']); // عرض تحديات موظف معين
     // إدارة المشاركين
     Route::post('challenges/{id}/participants', [ChallengeController::class, 'addParticipants']); // إضافة مشاركين
     Route::delete('challenges/{id}/participants/{employeeId}', [ChallengeController::class, 'removeParticipant']); // حذف مشارك
@@ -231,9 +263,9 @@ Route::middleware('auth:sanctum')->prefix('branch-manager')->group(function () {
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('sales', [SalesController::class, 'index']);
-    Route::post('sales', [SalesController::class, 'store']);
+    Route::post('sales', [SalesController::class, 'store'])->middleware('employee');
     Route::get('sales/{id}', [SalesController::class, 'show']);
-    Route::put('sales/{id}', [SalesController::class, 'update']);
+    Route::put('sales/{id}', [SalesController::class, 'update'])->middleware('employee');
     Route::delete('sales/{id}', [SalesController::class, 'destroy']);
     Route::get('sales/export/csv', [SalesController::class, 'exportCsv']);
     Route::get('sales/export/pdf', [SalesController::class, 'exportPdf']);
@@ -249,13 +281,12 @@ Route::middleware('auth:sanctum')->group(function () {
 //_____________________________________***_____________________________________
 
 // Routes for Branch Manager
-Route::prefix('branch-manager')->group(function () {
+
         Route::post('/register', [AuthController::class, 'registerBranchManager']);
         Route::post('/login', [AuthController::class, 'login']);
-        Route::post('/logout', [AuthController::class, 'logout'])->middleware(['auth:sanctum', 'branch_manager']);
+        Route::post('/logout', [AuthController::class, 'logout'])->middleware(['auth:sanctum']);
         // Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
         // Route::post('/reset-password', [AuthController::class, 'resetPassword']);
-});
 
 
 
@@ -325,12 +356,13 @@ Route::prefix('branch-manager')->middleware('auth:sanctum')->group(function () {
     Route::delete('challenges/{id}', [challengeController::class, 'destroy']);
     Route::post('challenges/{id}/participants', [challengeController::class, 'addParticipants']);
     Route::delete('challenges/{id}/participants/{employeeId}', [challengeController::class, 'removeParticipant']);
+    Route::get('/employee_challenges/{employeeId}', [App\Http\Controllers\Api\BranchManager\ChallengeController::class, 'employeeChallenges']);
 });
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('employee/challenges', [ChallengeRespondController::class, 'myChallenges']);
     Route::post('employee/challenges/{challengeId}/respond', [ChallengeRespondController::class, 'respond']);
-    Route::post('employee/challenges/{challengeId}/complete', [ChallengeRespondController::class, 'markCompleted']);
+    //Route::post('employee/challenges/{challengeId}/complete', [ChallengeRespondController::class, 'markCompleted']);
 
     Route::get('notifications', [NotificationController::class, 'index']);
     Route::get('notifications/unread-count', [NotificationController::class, 'unreadCount']);
@@ -339,9 +371,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('notifications/mark-all-read', [NotificationController::class, 'markAllRead']);
 });
 
-
-
-
+Route::middleware('auth:sanctum')->group(function () {
+ Route::get('/cities', [BranchController::class, 'getCities']);
+});
 
 //_____________________________________***_____________________________________
 //_____________________________________***_____________________________________
@@ -349,13 +381,11 @@ Route::middleware('auth:sanctum')->group(function () {
 
 // Routes for Area Manager
 
-Route::prefix('area-manager')->group(function () {
         Route::post('/register', [AuthController::class, 'registerRegionManager']);
         Route::post('/login', [AuthController::class, 'login']);
-        Route::post('/logout', [AuthController::class, 'logout'])->middleware(['auth:sanctum', 'area_manager']);
+        Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
         // Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
         // Route::post('/reset-password', [AuthController::class, 'resetPassword']);
-});
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('branch-managers', [BranchManagerController::class, 'store']);
@@ -381,7 +411,7 @@ Route::middleware('auth:sanctum')->prefix('area-manager')->group(function () {
 
 // Routes for Area Manager to manage Region Statistics
 
-Route::middleware(['auth:sanctum'])->group(function () {
+Route::middleware(['auth:sanctum','region-manager'])->group(function () {
     Route::get('region/stats/branches', [RegionStatsController::class, 'branchesSummary']);
     Route::get('region/stats/branch/{branchId}/employees', [RegionStatsController::class, 'branchEmployees']);
     Route::get('region/stats/branch/{branchId}/sales', [RegionStatsController::class, 'branchSales']);
@@ -422,13 +452,11 @@ Route::middleware('auth:sanctum')->group(function () {
 //_____________________________________***_____________________________________
 // Routes for Owner
 
-Route::prefix('owner')->group(function () {
         Route::post('/register', [AuthController::class, 'registerOwner']);
         Route::post('/login', [AuthController::class, 'login']);
-        Route::post('/logout', [AuthController::class, 'logout'])->middleware(['auth:sanctum', 'owner']);
+        Route::post('/logout', [AuthController::class, 'logout'])->middleware(['auth:sanctum']);
         // Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
         // Route::post('/reset-password', [AuthController::class, 'resetPassword']);
-});
 
 Route::middleware(['auth:sanctum', 'owner'])->prefix('owner')->group(function () {
     Route::get('region-managers', [RegionManagerController::class, 'index']);
