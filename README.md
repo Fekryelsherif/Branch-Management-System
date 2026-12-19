@@ -1,66 +1,256 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Branch Management System API
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A Laravel REST API for running a multi-branch, service-based sales organization. It models the full management hierarchy — owner, region (area) managers, branch managers, and employees — and connects day-to-day selling to structured performance management: employees record sales of services to clients, and each sale advances the employee's progress against assigned **targets** and time-boxed **challenges**, calculates **commissions**, and feeds role-specific dashboards with CSV/PDF reporting.
 
-## About Laravel
+The system also covers the surrounding operations of a branch network: clients and their subscribed services, employee notes to managers, loan (salary advance) requests with approval workflow, and database notifications for the events that matter to each role.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+> This is a backend API project. There is no bundled frontend beyond Laravel's default welcome page; the API is designed to be consumed by a separate web or mobile client.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Highlights
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- **Four-level organization hierarchy** — owner → region managers → branch managers → employees, with regions, cities, and branches as first-class entities.
+- **Targets with per-service quotas** — managers assign targets broken down by service and quantity per employee; progress is recalculated from real sales.
+- **Challenges (gamified incentives)** — branch managers create time-boxed challenges with rewards, add participants, and employees accept/respond; progress tracks automatically.
+- **Sales tied to performance** — every sale is recorded against a target or a challenge (`source_type` / `source_id`), validated so employees cannot sell beyond their assigned quota for a service, and wrapped in a database transaction.
+- **Commission engine** — per-service commission rates, with an employee-specific rate taking precedence over the default rate; commission is calculated per sale item and accumulated on the employee.
+- **Role-scoped dashboards** — separate overview/performance/sales dashboards for employees, branch managers, region managers, and the owner.
+- **CSV & PDF exports** — sales, employee, branch, region, and owner-level reports exportable as streamed CSV or generated PDF (Dompdf).
+- **Operational workflows** — client management with client–service subscriptions, employee notes with manager review, and loan requests with approve/reject flow.
+- **Database notifications** — notifications for target/challenge assignment, progress, and completion, new sales, notes, and loan status changes, with unread counts and mark-as-read endpoints.
+- **Token authentication** — Laravel Sanctum personal access tokens; login rotates tokens (previous tokens are revoked).
 
-## Learning Laravel
+## How It Works
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+1. **Structure setup** — The owner creates regions and region managers; region managers manage branch managers; branches belong to a city and a region and are assigned a branch manager.
+2. **Team setup** — Branch managers create and manage the employees in their branch. Services (with base prices) and commission rates are configured per service, optionally per employee.
+3. **Performance setup** — Branch managers create targets and challenges for a date range, broken down into per-service quantities, and assign employees as participants. Region managers can also create region-level targets. Employees can respond to challenges they are invited to.
+4. **Selling** — An employee records a sale for a client, choosing whether it counts toward a target or a challenge and listing the services and quantities sold. The API validates participation and remaining quota, computes the sale total and commission from service base prices and commission rates, stores the sale items, updates the participant's sold quantities and progress percentage, and accumulates the employee's commission — all inside one transaction, so a failure rolls everything back.
+5. **Tracking & reporting** — Progress and status (`pending` → `in_progress`/`accepted` → `completed`) update as sales come in. Each role sees its own dashboard, and reports can be exported to CSV or PDF at employee, branch, region, and owner level.
+6. **Day-to-day operations** — Employees manage their clients and client–service subscriptions, send notes to their branch manager (who can mark them reviewed), and request loans that the branch manager approves or rejects. Relevant actions generate database notifications for the other party.
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+## Modules
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+| Module | Description |
+| --- | --- |
+| Organization | Regions, cities, branches, and the owner / region-manager / branch-manager / employee hierarchy |
+| Employees & profiles | Employee management by branch managers; self-service profile endpoints |
+| Clients & services | Client CRUD, service catalog, and client–service subscription management |
+| Sales | Multi-item service sales linked to a target or challenge, with quota validation and commission calculation |
+| Targets | Branch and region targets with per-service quotas, participants, progress tracking, and target recreation |
+| Challenges | Time-boxed incentive challenges with rewards, participants, employee responses, and progress/overview endpoints |
+| Commissions | Per-service commission rates with optional employee-specific overrides |
+| Notes | Employee-to-manager notes with review workflow |
+| Loans | Employee loan requests with manager approve/reject |
+| Notifications | Database notifications with unread list/count and mark-as-read |
+| Dashboards & reports | Role-specific dashboards plus CSV/PDF exports at every level |
 
-## Laravel Sponsors
+## Architecture
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+The application follows a conventional Laravel layered structure:
 
-### Premium Partners
+```text
+routes/api.php                  API route definitions, grouped by role
+app/Http/Controllers/Api/       Controllers, organized by audience
+  ├── Owner/                    Region & region-manager management, owner dashboard
+  ├── AreaManager/              Branch-manager management, region targets & stats
+  ├── BranchManager/            Employees, targets, challenges, branch dashboard
+  ├── Employee/                 Clients, loans, notes, employee dashboard
+  └── ...                       Auth, sales, commissions, notifications, profile
+app/Http/Middleware/            Role middleware (owner, region-manager,
+                                branch-manager, employee) + branch access check
+app/Models/                     Eloquent models and relationships
+app/Services/                   TargetService & ChallengeService — progress
+                                processing for sales against targets/challenges
+app/Events/ + app/Listeners/    SaleCreated event and its progress listener
+app/Notifications/              Database notification classes per domain event
+database/migrations/            Schema for the full domain
+database/seeders/               Seeders for cities, services, users, and a
+                                full-system demo dataset
+```
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[WebReinvent](https://webreinvent.com/)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Jump24](https://jump24.co.uk)**
-- **[Redberry](https://redberry.international/laravel/)**
-- **[Active Logic](https://activelogic.com)**
-- **[byte5](https://byte5.de)**
-- **[OP.GG](https://op.gg)**
+Key design points:
 
-## Contributing
+- **Single `users` table with a `type` discriminator** (`owner`, region manager, branch manager, `employee`), plus `branch_id`, `branch_manager_id`, and `region_id` links that encode the reporting hierarchy.
+- **Participant-service pivot models** (`TargetParticipantService`, `ChallengeParticipantService`) store each employee's per-service quota (`target_quantity`) and `sold` count, which is what makes progress calculation and quota enforcement precise.
+- **Transactional sale creation** — sale, sale items, quota updates, progress recalculation, and commission accumulation commit or roll back together.
+- **Authorization in two layers** — role middleware on route groups, plus ownership/branch checks inside controllers (for example, employees only see their own sales; branch managers only see their branch's).
+- **Exports without extra dependencies** — CSV via streamed responses, PDF via Dompdf.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Tech Stack
 
-## Code of Conduct
+| Layer | Technology |
+| --- | --- |
+| Language | PHP `^8.2` |
+| Framework | Laravel `^10.10` |
+| Authentication | Laravel Sanctum `^3.3` (personal access tokens) |
+| Database | MySQL (default connection in `.env.example`) |
+| PDF generation | barryvdh/laravel-dompdf `^3.1` |
+| HTTP client | Guzzle `^7.2` |
+| Frontend tooling | Vite `^5.0`, Axios `^1.6` (default Laravel setup; no custom frontend) |
+| Testing | PHPUnit `^10.1` |
+| Dev tools | Laravel Pint, Laravel Sail, Faker, Mockery |
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+No external services are required to run the API: cache, session, and queue default to the `file`/`sync` drivers, broadcasting defaults to `log`, and notifications are stored in the database. Redis, Pusher, mail, and S3 settings exist in `.env.example` as Laravel defaults but are not required by the application's features.
 
-## Security Vulnerabilities
+## Getting Started
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+### Prerequisites
 
-## License
+- PHP 8.2 or higher with the extensions Laravel 10 requires
+- Composer
+- MySQL (or another database supported by Laravel, configured in `.env`)
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+### Installation
+
+```bash
+git clone https://github.com/Fekryelsherif/Branch-Management-System.git
+cd Branch-Management-System
+
+composer install
+
+cp .env.example .env
+php artisan key:generate
+```
+
+Configure your database connection in `.env`:
+
+```dotenv
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=branch_management
+DB_USERNAME=your_database_user
+DB_PASSWORD=your_database_password
+```
+
+Then run the migrations and seeders:
+
+```bash
+php artisan migrate --seed
+php artisan serve
+```
+
+The API will be available at `http://localhost:8000/api`.
+
+> **Note on seed data:** `DatabaseSeeder` runs `FullSystemSeeder`, which creates a demo dataset (organization structure, users for each role, services, and related records) so the API can be explored immediately. Review the seeders before using them anywhere beyond local development, and change any seeded credentials before exposing the application.
+
+## Authentication
+
+Authentication uses **Laravel Sanctum** bearer tokens:
+
+1. `POST /api/register` — register a user (role-specific registration handlers exist for employee, branch manager, region manager, and owner; branch/region managers include their `branch_id` / `region_id`).
+2. `POST /api/login` — log in with email and password; returns the user and a fresh token. Previous tokens for the user are revoked on login.
+3. Send the token on protected requests:
+
+```http
+Authorization: Bearer <token>
+Accept: application/json
+```
+
+4. `POST /api/logout` — revokes all of the current user's tokens.
+
+Password reset endpoints are not currently enabled.
+
+## Main Endpoints
+
+All routes are prefixed with `/api` and, except for register/login, require a Sanctum token. The list below covers the main surface; see `routes/api.php` for the complete set.
+
+### Auth & profile
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| POST | `/register` | Register a user |
+| POST | `/login` | Log in, receive token |
+| POST | `/logout` | Log out, revoke tokens |
+| GET / PUT / DELETE | `/profile` | View, update, or delete own profile |
+
+### Employee
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| GET / POST | `/employee/clients` | List / create clients |
+| GET / PUT / DELETE | `/employee/clients/{id}` | View / update / delete a client |
+| GET / POST | `/employee/ClientsServices`, `/employee/storeClientsServices` | List / attach client–service subscriptions |
+| GET | `/employee/services` | List services |
+| POST | `/employee/sales` | Record a sale (against a target or challenge) |
+| GET | `/employee/my-targets` | My assigned targets |
+| GET | `/employee/challenges` | My challenges |
+| POST | `/employee/challenges/{challengeId}/respond` | Respond to a challenge invitation |
+| GET | `/employee/dashboard/overview` | Employee dashboard overview |
+| GET | `/employee/dashboard/performance` | Performance details |
+| GET | `/employee/dashboard/export/csv` · `/pdf` | Export dashboard report |
+
+### Sales, notes, loans, notifications
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| GET | `/sales` | Sales visible to the current user (own, or branch-wide for managers) |
+| GET / PUT / DELETE | `/sales/{id}` | View / update / delete a sale |
+| GET | `/sales/export/csv` · `/sales/export/pdf` | Export sales report |
+| POST / GET | `/notes`, `/my-notes` | Create notes; list own notes |
+| PUT | `/notes/{id}/review` | Mark a note as reviewed |
+| POST / GET | `/loans`, `/my-loans` | Request a loan; list own loans |
+| PUT | `/loans/{id}/approve` · `/loans/{id}/reject` | Approve / reject a loan request |
+| GET | `/notifications`, `/notifications/unread` | List notifications / unread only |
+| POST | `/notifications/{id}/read`, `/notifications/mark-all-read` | Mark notification(s) as read |
+
+### Branch manager
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| GET / POST | `/branch-manager/employees` | List / create employees |
+| GET / PUT / DELETE | `/branch-manager/employees/{id}` | View / update / delete an employee |
+| GET / POST | `/branch-manager/targets` | List / create targets |
+| GET / PUT / DELETE | `/branch-manager/targets/{id}` | View / update / delete a target |
+| GET / POST | `/branch-manager/challenges` | List / create challenges |
+| POST / DELETE | `/branch-manager/challenges/{id}/participants[/{employeeId}]` | Add / remove participants |
+| GET | `/branch-manager/challenges/{id}/progress` | Challenge progress |
+| GET / POST | `/branch-manager/service-commissions` | List / create commission rates |
+| GET | `/branch-manager/dashboard/summary` | Branch dashboard summary |
+| GET | `/branch-manager/dashboard/export/csv` · `/pdf` | Export branch report |
+
+### Region manager & owner
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| GET / POST | `/branch-managers` | List / create branch managers |
+| GET / POST | `/area-manager/region-targets` | List / create region targets |
+| GET | `/region/stats/branches` | Branch statistics for the region |
+| GET | `/region/stats/export/csv` · `/pdf` | Export region report |
+| GET / POST | `/owner/region-managers` | List / create region managers |
+| GET / POST | `/owner/regions` | List / create regions |
+| GET | `/branches`, `/cities` | List branches / cities |
+| GET | `/owner/branches-summary` | All-branches summary for the owner |
+| GET | `/owner/branches-summary/csv` · `/pdf` | Export owner report |
+
+## Testing
+
+The test suite currently contains only Laravel's default example tests (`tests/Feature/ExampleTest.php`, `tests/Unit/ExampleTest.php`); domain-level feature tests are on the roadmap. Run what exists with:
+
+```bash
+php artisan test
+```
+
+## Current Limitations
+
+- API-only: no frontend client is included.
+- Password reset flow is not enabled.
+- Test coverage is limited to the default example tests.
+- Some route and naming conventions are inconsistent (for example, a few legacy endpoint names) and would benefit from consolidation before a public API release.
+
+## Roadmap
+
+- [ ] Feature tests for the sales → target/challenge progress flow, commissions, and role authorization
+- [ ] Password reset via email
+- [ ] API Resources for consistent response shaping and pagination on list endpoints
+- [ ] Consolidate route naming and remove duplicated route definitions
+- [ ] OpenAPI/Swagger documentation
+- [ ] Queued report generation and notification delivery for larger datasets
+- [ ] Admin/employee web or mobile client
+
+## Author
+
+**Ahmed Fekry** — Backend Developer (PHP / Laravel)
+
+- GitHub: [github.com/Fekryelsherif](https://github.com/Fekryelsherif)
+- LinkedIn: [linkedin.com/in/ahmed-fekry-7b862a217](https://www.linkedin.com/in/ahmed-fekry-7b862a217)
