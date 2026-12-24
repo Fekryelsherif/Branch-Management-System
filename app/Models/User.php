@@ -11,7 +11,20 @@ class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, Notifiable;
 
-    protected $guarded = [];
+    public const TYPE_OWNER = 'owner';
+    public const TYPE_REGION_MANAGER = 'region-manager';
+    public const TYPE_BRANCH_MANAGER = 'branch-manager';
+    public const TYPE_EMPLOYEE = 'employee';
+
+    protected $fillable = [
+        'fname', 'lname', 'email', 'password', 'phone', 'department', 'position',
+        'salary', 'commission_salary', 'type', 'branch_id', 'branch_manager_id', 'region_id',
+    ];
+
+    public function isOwner(): bool { return $this->type === self::TYPE_OWNER; }
+    public function isRegionManager(): bool { return $this->type === self::TYPE_REGION_MANAGER; }
+    public function isBranchManager(): bool { return $this->type === self::TYPE_BRANCH_MANAGER; }
+    public function isEmployee(): bool { return $this->type === self::TYPE_EMPLOYEE; }
 
     protected $hidden = [
         'password',

@@ -78,6 +78,9 @@ class LoanController extends Controller
         if ($user->type !== 'branch-manager' || $loan->branch_manager_id !== $user->id) {
             return response()->json(['error' => '❌ غير مصرح لك بالموافقة على هذه السلفة.'], 403);
         }
+        if ($loan->status !== 'pending') {
+            return response()->json(['error' => '❌ تم البت في هذه السلفة بالفعل.'], 422);
+        }
 
         $loan->update(['status' => 'approved']);
         $loan->employee->notify(new LoanStatusNotification($loan));
@@ -95,6 +98,9 @@ class LoanController extends Controller
 
         if ($user->type !== 'branch-manager' || $loan->branch_manager_id !== $user->id) {
             return response()->json(['error' => '❌ غير مصرح لك برفض هذه السلفة.'], 403);
+        }
+        if ($loan->status !== 'pending') {
+            return response()->json(['error' => '❌ تم البت في هذه السلفة بالفعل.'], 422);
         }
 
         $loan->update(['status' => 'rejected']);

@@ -14,11 +14,11 @@ class ServiceCommissionController extends Controller
     {
         $user = $request->user();
 
-        if (!in_array(strtolower($user->type), ['branch-manager', 'branch_manager'])) {
+        if (!in_array(strtolower($user->type), ['branch-manager'])) {
             return response()->json(['message' => 'غير مصرح لك بعرض العمولات.'], 403);
         }
 
-        $commissions = ServiceCommission::with('service')->get();
+        $commissions = ServiceCommission::with('service')->where('branch_manager_id', $user->id)->get();
 
         return response()->json($commissions);
     }
@@ -28,11 +28,11 @@ class ServiceCommissionController extends Controller
     {
         $user = $request->user();
 
-        if (!in_array(strtolower($user->type), ['branch-manager', 'branch_manager'])) {
+        if (!in_array(strtolower($user->type), ['branch-manager'])) {
             return response()->json(['message' => 'غير مصرح لك بعرض العمولة.'], 403);
         }
 
-        $commission = ServiceCommission::with('service')->findOrFail($id);
+        $commission = ServiceCommission::with('service')->where('branch_manager_id', $user->id)->findOrFail($id);
 
         return response()->json($commission);
     }
@@ -42,7 +42,7 @@ class ServiceCommissionController extends Controller
     {
         $user = $request->user();
 
-        if (!in_array(strtolower($user->type), ['branch-manager', 'branch_manager'])) {
+        if (!in_array(strtolower($user->type), ['branch-manager'])) {
             return response()->json(['message' => 'غير مصرح لك بإضافة عمولات.'], 403);
         }
 
@@ -59,7 +59,8 @@ class ServiceCommissionController extends Controller
                 $commissions[] = ServiceCommission::updateOrCreate(
                     [
                         'service_id' => $serviceId,
-                        'branch_manager_id' => $user->id
+                        'branch_manager_id' => $user->id,
+                        'employee_id' => null,
                     ],
                     [
                         'commission_rate' => $data['commission_rate'],
@@ -76,7 +77,6 @@ class ServiceCommissionController extends Controller
             DB::rollBack();
             return response()->json([
                 'message' => 'حدث خطأ أثناء حفظ العمولات.',
-                'error' => $e->getMessage()
             ], 500);
         }
     }
@@ -86,7 +86,7 @@ class ServiceCommissionController extends Controller
     {
         $user = $request->user();
 
-        if (!in_array(strtolower($user->type), ['branch-manager', 'branch_manager'])) {
+        if (!in_array(strtolower($user->type), ['branch-manager'])) {
             return response()->json(['message' => 'غير مصرح لك بتعديل العمولات.'], 403);
         }
 
@@ -116,7 +116,7 @@ class ServiceCommissionController extends Controller
     {
         $user = $request->user();
 
-        if (!in_array(strtolower($user->type), ['branch-manager', 'branch_manager'])) {
+        if (!in_array(strtolower($user->type), ['branch-manager'])) {
             return response()->json(['message' => 'غير مصرح لك بحذف العمولات.'], 403);
         }
 

@@ -17,6 +17,7 @@ class Sale extends Model
         'source_id',
         'total_amount',
         'total_commission',
+        'total_services',
     ];
 
    public function getTotalAmountAttribute($value)

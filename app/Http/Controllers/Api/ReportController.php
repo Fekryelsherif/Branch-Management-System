@@ -23,7 +23,7 @@ class ReportController extends Controller
 
         $sales = Sale::with('employee', 'service')
             ->when($user->type === 'employee', fn($q) => $q->where('employee_id',$user->id))
-            ->when($user->type === 'branch_manager', fn($q) => $q->whereHas('employee', fn($q2) => $q2->where('branch_id',$user->branch_id)))
+            ->when($user->type === 'branch-manager', fn($q) => $q->whereHas('employee', fn($q2) => $q2->where('branch_id',$user->branch_id)))
             ->get();
 
         $totalSales = $sales->count() ?: 1;
@@ -44,7 +44,7 @@ class ReportController extends Controller
 
         $targets = TargetParticipant::with('employee','target')
             ->when($user->type === 'employee', fn($q)=>$q->where('employee_id',$user->id))
-            ->when($user->type === 'branch_manager', fn($q)=>$q->whereHas('employee',fn($q2)=>$q2->where('branch_id',$user->branch_id)))
+            ->when($user->type === 'branch-manager', fn($q)=>$q->whereHas('employee',fn($q2)=>$q2->where('branch_id',$user->branch_id)))
             ->get()
             ->map(fn($tp)=>[
                 'employee' => $tp->employee->fname.' '.$tp->employee->lname,

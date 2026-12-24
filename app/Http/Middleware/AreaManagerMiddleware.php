@@ -15,7 +15,7 @@ class AreaManagerMiddleware
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if (!auth()->check() || auth()->user()->type !== 'region-manager') {
+        if ($request->user() === null || $request->user()->type !== 'region-manager') {
             return response()->json(['message' => 'Access denied. Area Managers only.'], 403);
         }
         return $next($request);

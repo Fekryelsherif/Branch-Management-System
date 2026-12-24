@@ -13,10 +13,6 @@ class SaleItem extends Model {
         'quantity',
         'price',
         'total',
-        'commission_value',
-        'commission_rate',
-        'total_commission',
-        'total_amount',
     ];
 
     public function sale()

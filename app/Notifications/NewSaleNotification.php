@@ -31,7 +31,7 @@ public function toArray($notifiable)
         'title' => 'عملية بيع جديدة',
         'body' => 'تم تسجيل عملية بيع جديدة من قبل الموظف ' . $this->sale->employee->fname,
         'sale_id' => $this->sale->id,
-        'amount' => $this->sale->total_price,
+        'amount' => $this->sale->total_amount,
     ];
 }
 

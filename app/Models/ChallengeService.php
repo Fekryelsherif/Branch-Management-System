@@ -11,7 +11,7 @@ class ChallengeService extends Model
 
     protected $table = 'challenge_services';
 
-    protected $guarded = [];
+    protected $fillable = ['challenge_id', 'service_id', 'target_quantity'];
 
     public function challenge()
     {

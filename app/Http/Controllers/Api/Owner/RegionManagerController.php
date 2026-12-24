@@ -23,7 +23,7 @@ class RegionManagerController extends Controller
             'fname' => 'required|string|max:100',
             'lname' => 'required|string|max:100',
             'email' => 'required|email|unique:users,email',
-            'password' => 'required|string|min:6',
+            'password' => 'required|string|min:8',
             'phone' => 'required|string|max:20',
             'salary' => 'required|numeric|min:0',
             'department'=> 'required|string|min:0',

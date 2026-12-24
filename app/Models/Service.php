@@ -5,7 +5,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Service extends Model {
     protected $fillable = ['name', 'base_price'];
-    public function targets(){ return $this->belongsToMany(Target::class,'target_services')->withPivot('target_quantity','sold')->withTimestamps(); }
+    public function targets(){ return $this->belongsToMany(Target::class,'target_services')->withPivot('target_quantity')->withTimestamps(); }
 
     public function commissions()
     {

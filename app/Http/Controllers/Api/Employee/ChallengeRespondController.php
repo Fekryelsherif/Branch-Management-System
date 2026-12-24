@@ -32,12 +32,15 @@ class ChallengeRespondController extends Controller
 
         $data = $request->validate(['status'=>'required|in:accepted,rejected']);
         $participant = ChallengeParticipant::where('challenge_id',$challengeId)->where('employee_id',$user->id)->firstOrFail();
+        if ($participant->status !== 'pending') {
+            return response()->json(['message' => 'You have already responded to this challenge.'], 422);
+        }
         $participant->status = $data['status'];
         $participant->save();
 
         // notify manager
         $manager = $participant->challenge->manager;
-        $manager->notify(new \App\Notifications\ChallengeRespondedNotification($participant->challenge, $user, $data['status']));
+        $manager?->notify(new \App\Notifications\ChallengeRespondedNotification($participant->challenge, $user, $data['status']));
 
         return response()->json(['message'=>'Response saved','status'=>$data['status']]);
     }
@@ -53,7 +56,7 @@ class ChallengeRespondController extends Controller
         $participant->save();
 
         $manager = $participant->challenge->manager;
-        $manager->notify(new \App\Notifications\ChallengeCompletedNotification($participant->challenge, $user));
+        $manager?->notify(new \App\Notifications\ChallengeCompletedNotification($participant->challenge, $user));
         $user->notify(new \App\Notifications\ChallengeCompletedNotification($participant->challenge, $user));
 
         return response()->json(['message'=>'Marked completed']);

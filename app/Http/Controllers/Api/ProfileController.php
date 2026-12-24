@@ -5,31 +5,19 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 
 class ProfileController extends Controller
 {
-    /**
-     * 🧾 عرض بيانات المستخدم الحالي
-     */
     public function show(Request $request)
     {
-        $user = $request->user();
-
-        // استثناء الحقول الحساسة
-        $filtered = collect($user)->except([
-            'email_verified_at',
-            'remember_token',
-            'created_at',
-            'updated_at'
-        ]);
-
-        return response()->json([
-            'user' => $filtered
-        ]);
+        return response()->json(['user' => $request->user()]);
     }
 
     /**
-     * ✏️ تحديث بيانات المستخدم الحالي
+     * Self-service profile update. Salary, commission, department, position,
+     * role and branch assignment are managed by superiors and cannot be
+     * changed here. Password changes require the current password.
      */
     public function update(Request $request)
     {
@@ -39,42 +27,44 @@ class ProfileController extends Controller
             'fname' => 'sometimes|string|max:255',
             'lname' => 'sometimes|string|max:255',
             'email' => 'sometimes|email|unique:users,email,' . $user->id,
-            'phone' => 'sometimes|string|max:20',
-            'address' => 'sometimes|string|max:255',
-            'department' => 'sometimes|string|max:255',
-            'position' => 'sometimes|string|max:255',
-            'salary' => 'sometimes|numeric|min:0',
-            'commission_salary' => 'sometimes|numeric|min:0',
-            'password' => 'sometimes|string|min:6|confirmed'
+            'phone' => 'sometimes|nullable|string|max:20',
+            'password' => 'sometimes|string|min:8|confirmed',
+            'current_password' => 'required_with:password|string',
         ]);
 
         if (isset($validated['password'])) {
+            if (!Hash::check($validated['current_password'] ?? '', $user->password)) {
+                throw ValidationException::withMessages([
+                    'current_password' => ['Current password is incorrect.'],
+                ]);
+            }
             $validated['password'] = Hash::make($validated['password']);
         }
 
+        unset($validated['current_password']);
         $user->update($validated);
 
         return response()->json([
             'message' => 'Profile updated successfully',
-            'user' => collect($user)->except([
-                'email_verified_at',
-                'remember_token',
-                'created_at',
-                'updated_at'
-            ])
+            'user' => $user->fresh(),
         ]);
     }
 
-    /**
-     * 🗑️ حذف الحساب الحالي
-     */
     public function destroy(Request $request)
     {
         $user = $request->user();
+
+        $request->validate(['current_password' => 'required|string']);
+
+        if (!Hash::check($request->input('current_password'), $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['Current password is incorrect.'],
+            ]);
+        }
+
+        $user->tokens()->delete();
         $user->delete();
 
-        return response()->json([
-            'message' => 'Account deleted successfully'
-        ]);
+        return response()->json(['message' => 'Account deleted successfully']);
     }
 }

@@ -276,8 +276,12 @@ class ClientController extends Controller
 
         $service = Service::findOrFail($serviceId);
 
-        // ربط فقط العملاء الخاصين بالموظف
-        $service->clients()->sync($userClients);
+        // Sync only this employee's clients; never detach other employees' clients.
+        $otherClientIds = $service->clients()
+            ->where('clients.created_by', '!=', $user->id)
+            ->pluck('clients.id')
+            ->all();
+        $service->clients()->sync(array_merge($otherClientIds, $userClients));
 
         return response()->json([
             'message' => '✅ تم تحديث العملاء المرتبطين بالخدمة بنجاح',
@@ -326,12 +330,17 @@ class ClientController extends Controller
             'fname' => 'sometimes|string|max:50',
             'lname' => 'sometimes|string|max:50',
             'email' => 'sometimes|email|unique:users,email,' . $user->id,
-            'password' => 'sometimes|min:6|confirmed',
+            'password' => 'sometimes|min:8|confirmed',
+            'current_password' => 'required_with:password|string',
         ]);
 
         if (isset($data['password'])) {
+            if (!\Illuminate\Support\Facades\Hash::check($data['current_password'] ?? '', $user->password)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['current_password' => ['Current password is incorrect.']]);
+            }
             $data['password'] = bcrypt($data['password']);
         }
+        unset($data['current_password']);
 
         $user->update($data);
 

@@ -9,7 +9,7 @@ class TargetService extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['target_id', 'service_id', 'target_quantity', 'sold'];
+    protected $fillable = ['target_id', 'service_id', 'target_quantity'];
 
     public function target()
     {

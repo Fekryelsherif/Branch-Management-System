@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\SaleCreated;
 use App\Http\Controllers\Controller;
+use App\Models\Client;
 use App\Models\{
     ChallengeParticipantService,
     Service,
@@ -83,8 +85,12 @@ class SalesController extends Controller
             'source_id'   => 'required|integer',
             'items'       => 'required|array|min:1',
             'items.*.service_id' => 'required|exists:services,id',
-            'items.*.quantity'   => 'required|integer|min:1',
+            'items.*.quantity'   => 'required|integer|min:1|max:1000',
         ]);
+
+        if (!Client::where('id', $data['client_id'])->where('created_by', $user->id)->exists()) {
+            throw ValidationException::withMessages(['client_id' => 'Client does not belong to you.']);
+        }
 
         DB::beginTransaction();
 
@@ -150,11 +156,16 @@ class SalesController extends Controller
             $sale->update([
                 'total_amount' => $totalAmount,
                 'total_commission' => $totalCommission,
+                'total_services' => collect($data['items'])->sum('quantity'),
             ]);
 
             $employee->increment('commission_salary', $totalCommission);
 
             DB::commit();
+
+            // Progress/commission were updated transactionally above; the
+            // event only notifies the branch manager (see listener).
+            SaleCreated::dispatch($sale->fresh(['employee', 'items']));
 
             return response()->json([
                 'message' => '✅ تمت إضافة عملية البيع بنجاح.',
@@ -166,15 +177,16 @@ class SalesController extends Controller
                 'details' => $responseItems,
             ], 201);
 
+        } catch (ValidationException $e) {
+            DB::rollBack();
+            throw $e;
         } catch (Throwable $e) {
             DB::rollBack();
             Log::error('❌ خطأ أثناء تنفيذ عملية البيع:', [
-                'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
             return response()->json([
                 'message' => '❌ حدث خطأ أثناء إنشاء عملية البيع.',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }
@@ -194,6 +206,10 @@ class SalesController extends Controller
             'items.service:id,name,base_price',
             'employee:id,fname,lname,branch_id'
         ])->findOrFail($id);
+
+        if (!in_array($user->type, ['employee', 'branch-manager'])) {
+            abort(403, '❌ غير مصرح لك بعرض عملية البيع.');
+        }
 
         if ($user->type === 'employee' && $sale->employee_id !== $user->id) {
             abort(403, '❌ لا يمكنك عرض عملية بيع ليست خاصة بك.');
@@ -228,7 +244,7 @@ class SalesController extends Controller
         $data = $request->validate([
             'items' => 'required|array|min:1',
             'items.*.service_id' => 'required|exists:services,id',
-            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.quantity' => 'required|integer|min:1|max:1000',
         ]);
 
         DB::beginTransaction();
@@ -282,12 +298,17 @@ class SalesController extends Controller
                 ];
             }
 
+            $commissionDelta = $totalCommission - (float) $sale->total_commission;
+
             $sale->update([
                 'total_amount' => $totalAmount,
                 'total_commission' => $totalCommission,
+                'total_services' => collect($data['items'])->sum('quantity'),
             ]);
 
-            $user->increment('commission_salary', $totalCommission);
+            if ($commissionDelta != 0.0) {
+                $user->increment('commission_salary', $commissionDelta);
+            }
 
             DB::commit();
 
@@ -301,18 +322,39 @@ class SalesController extends Controller
                 'details' => $responseItems,
             ], 200);
 
+        } catch (ValidationException $e) {
+            DB::rollBack();
+            throw $e;
         } catch (Throwable $e) {
             DB::rollBack();
             Log::error('❌ خطأ أثناء تحديث عملية البيع:', [
-                'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
 
             return response()->json([
                 'message' => '❌ حدث خطأ أثناء تحديث عملية البيع.',
-                'error' => $e->getMessage(),
             ], 500);
         }
+    }
+
+    public function destroy(Request $request, int $saleId): JsonResponse
+    {
+        $user = $request->user();
+
+        $sale = Sale::where('id', $saleId)
+            ->where('employee_id', $user->id)
+            ->firstOrFail();
+
+        DB::transaction(function () use ($sale, $user) {
+            $this->restoreOldQuantities($sale, $user);
+            if ((float) $sale->total_commission != 0.0) {
+                $user->decrement('commission_salary', (float) $sale->total_commission);
+            }
+            $sale->items()->delete();
+            $sale->delete();
+        });
+
+        return response()->json(['message' => 'Sale deleted successfully']);
     }
 
     /**
@@ -325,7 +367,7 @@ class SalesController extends Controller
     {
         $user = $request->user();
 
-        if ($user->type === 'branch_manager') {
+        if ($user->type === 'branch-manager') {
             $employeeIds = User::where('branch_id', $user->branch_id)
                 ->where('type', 'employee')
                 ->pluck('id');
@@ -389,7 +431,7 @@ class SalesController extends Controller
     {
         $user = $request->user();
 
-        if ($user->type === 'branch_manager') {
+        if ($user->type === 'branch-manager') {
             $employeeIds = User::where('branch_id', $user->branch_id)
                 ->where('type', 'employee')
                 ->pluck('id');
@@ -495,8 +537,18 @@ class SalesController extends Controller
             ]);
         }
 
+        $challenge = $participant->challenge;
+        if (!$challenge || $challenge->status !== 'active'
+            || now()->toDateString() < $challenge->start_date
+            || now()->toDateString() > $challenge->end_date) {
+            throw ValidationException::withMessages([
+                'challenge' => '❌ هذا التحدي غير نشط حاليًا.',
+            ]);
+        }
+
         $serviceRecord = ChallengeParticipantService::where('challenge_participant_id', $participant->id)
             ->where('service_id', $serviceId)
+            ->lockForUpdate()
             ->first();
 
         if (!$serviceRecord) {
@@ -533,8 +585,18 @@ class SalesController extends Controller
             ->where('target_id', $sourceId)
             ->firstOrFail();
 
+        $target = $participant->target;
+        if (!$target || $target->status !== 'active'
+            || now()->toDateString() < $target->start_date
+            || now()->toDateString() > $target->end_date) {
+            throw ValidationException::withMessages([
+                'target' => '❌ هذا التارجت غير نشط حاليًا.',
+            ]);
+        }
+
         $targetService = TargetParticipantService::where('target_participant_id', $participant->id)
             ->where('service_id', $serviceId)
+            ->lockForUpdate()
             ->first();
 
         if (!$targetService) {
@@ -691,7 +753,10 @@ class SalesController extends Controller
 
         $avgProgress = $totalServices > 0 ? $totalProgress / $totalServices : 0;
 
-        $participant->update(['progress' => $avgProgress]);
+        $participant->update([
+            'progress' => $avgProgress,
+            'status' => $avgProgress >= 100 ? 'completed' : ($avgProgress > 0 ? 'in_progress' : 'pending'),
+        ]);
     }
 
     /**
@@ -733,7 +798,10 @@ class SalesController extends Controller
             ->where('service_id', $serviceId)
             ->where(function ($query) use ($employee) {
                 $query->where('employee_id', $employee->id)
-                      ->orWhereNull('employee_id');
+                      ->orWhere(function ($q) use ($employee) {
+                          $q->whereNull('employee_id')
+                            ->where('branch_manager_id', $employee->branch_manager_id);
+                      });
             })
             ->orderByRaw('CASE WHEN employee_id IS NOT NULL THEN 1 ELSE 2 END')
             ->first();

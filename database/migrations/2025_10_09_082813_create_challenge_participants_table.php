@@ -15,7 +15,7 @@ return new class extends Migration
            $table->id();
             $table->foreignId('challenge_id')->constrained('challenges')->onDelete('cascade');
             $table->foreignId('employee_id')->constrained('users')->onDelete('cascade');
-            $table->enum('status', ['pending', 'in_progress', 'completed'])->default('pending');
+            $table->enum('status', ['pending', 'accepted', 'rejected', 'in_progress', 'completed'])->default('pending');
             $table->decimal('progress', 8, 2)->default(0);
             $table->timestamps();
 

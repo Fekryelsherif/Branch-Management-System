@@ -17,7 +17,7 @@ The system also covers the surrounding operations of a branch network: clients a
 - **CSV & PDF exports** — sales, employee, branch, region, and owner-level reports exportable as streamed CSV or generated PDF (Dompdf).
 - **Operational workflows** — client management with client–service subscriptions, employee notes with manager review, and loan requests with approve/reject flow.
 - **Database notifications** — notifications for target/challenge assignment, progress, and completion, new sales, notes, and loan status changes, with unread counts and mark-as-read endpoints.
-- **Token authentication** — Laravel Sanctum personal access tokens; login rotates tokens (previous tokens are revoked).
+- **Token authentication** — Laravel Sanctum personal access tokens. Public registration creates employees only; privileged roles are created by their superior.
 
 ## How It Works
 
@@ -81,13 +81,14 @@ Key design points:
 | Layer | Technology |
 | --- | --- |
 | Language | PHP `^8.2` |
-| Framework | Laravel `^10.10` |
-| Authentication | Laravel Sanctum `^3.3` (personal access tokens) |
+| Framework | Laravel `^12.0` |
+| Authentication | Laravel Sanctum `^4.0` (personal access tokens) |
+| API docs | L5-Swagger `^9.0` (OpenAPI, 136 operations) |
 | Database | MySQL (default connection in `.env.example`) |
 | PDF generation | barryvdh/laravel-dompdf `^3.1` |
 | HTTP client | Guzzle `^7.2` |
 | Frontend tooling | Vite `^5.0`, Axios `^1.6` (default Laravel setup; no custom frontend) |
-| Testing | PHPUnit `^10.1` |
+| Testing | PHPUnit `^11.0` |
 | Dev tools | Laravel Pint, Laravel Sail, Faker, Mockery |
 
 No external services are required to run the API: cache, session, and queue default to the `file`/`sync` drivers, broadcasting defaults to `log`, and notifications are stored in the database. Redis, Pusher, mail, and S3 settings exist in `.env.example` as Laravel defaults but are not required by the application's features.
@@ -96,7 +97,7 @@ No external services are required to run the API: cache, session, and queue defa
 
 ### Prerequisites
 
-- PHP 8.2 or higher with the extensions Laravel 10 requires
+- PHP 8.2 or higher with the extensions Laravel 12 requires
 - Composer
 - MySQL (or another database supported by Laravel, configured in `.env`)
 
@@ -132,14 +133,14 @@ php artisan serve
 
 The API will be available at `http://localhost:8000/api`.
 
-> **Note on seed data:** `DatabaseSeeder` runs `FullSystemSeeder`, which creates a demo dataset (organization structure, users for each role, services, and related records) so the API can be explored immediately. Review the seeders before using them anywhere beyond local development, and change any seeded credentials before exposing the application.
+> **Note on seed data:** `DatabaseSeeder` runs `AdminSeeder` (private owner, only when `ADMIN_EMAIL`/`ADMIN_PASSWORD` are set in the environment) and `DemoSeeder` (rich, idempotent demo data for every role, only when `DEMO_USER_PASSWORD` is set). No credentials are hardcoded in seeders.
 
 ## Authentication
 
 Authentication uses **Laravel Sanctum** bearer tokens:
 
-1. `POST /api/register` — register a user (role-specific registration handlers exist for employee, branch manager, region manager, and owner; branch/region managers include their `branch_id` / `region_id`).
-2. `POST /api/login` — log in with email and password; returns the user and a fresh token. Previous tokens for the user are revoked on login.
+1. `POST /api/register` — public registration; always creates an **employee** account (any client-supplied role is ignored). Owners create region managers, region managers create branch managers, and branch managers create employees through their management endpoints.
+2. `POST /api/login` — log in with email and password; returns the user and a fresh token.
 3. Send the token on protected requests:
 
 ```http
@@ -147,7 +148,7 @@ Authorization: Bearer <token>
 Accept: application/json
 ```
 
-4. `POST /api/logout` — revokes all of the current user's tokens.
+4. `POST /api/logout` — revokes the current access token.
 
 Password reset endpoints are not currently enabled.
 
@@ -225,26 +226,48 @@ All routes are prefixed with `/api` and, except for register/login, require a Sa
 
 ## Testing
 
-The test suite currently contains only Laravel's default example tests (`tests/Feature/ExampleTest.php`, `tests/Unit/ExampleTest.php`); domain-level feature tests are on the roadmap. Run what exists with:
+Feature tests cover authentication for every role, privilege-escalation
+prevention, role/branch isolation, and the sale flow with exact expected
+numbers (totals, commission, target/challenge progress, rollback when a sale
+exceeds the assigned quota, and progress restoration on sale deletion).
+Tests run on in-memory SQLite:
 
 ```bash
 php artisan test
 ```
 
+## API Documentation
+
+Swagger UI is available at `/api/documentation` and the OpenAPI JSON at
+`/docs?api-docs.json` (136 operations). Regenerate with:
+
+```bash
+php artisan l5-swagger:generate
+```
+
+## Deployment Preparation
+
+A single-container `Dockerfile` (Nginx + PHP-FPM on port 8080) is included.
+Migrations run at container startup; seeding is controlled by
+`AUTORUN_LARAVEL_MIGRATION_SEED`. Secrets and the deployment domain are
+provided through environment variables only — see `.env.example`.
+This project has not been deployed live yet, so there is no public demo link.
+
 ## Current Limitations
 
 - API-only: no frontend client is included.
 - Password reset flow is not enabled.
-- Test coverage is limited to the default example tests.
-- Some route and naming conventions are inconsistent (for example, a few legacy endpoint names) and would benefit from consolidation before a public API release.
+- A few legacy endpoint names remain for compatibility.
+- No live deployment yet; demo credentials will be published only after live verification.
 
 ## Roadmap
 
-- [ ] Feature tests for the sales → target/challenge progress flow, commissions, and role authorization
+- [x] Feature tests for the sales → target/challenge progress flow, commissions, and role authorization
 - [ ] Password reset via email
 - [ ] API Resources for consistent response shaping and pagination on list endpoints
-- [ ] Consolidate route naming and remove duplicated route definitions
-- [ ] OpenAPI/Swagger documentation
+- [x] Remove duplicated route definitions and apply role middleware per route group
+- [x] OpenAPI/Swagger documentation
+- [ ] Live deployment with an interactive demo sandbox
 - [ ] Queued report generation and notification delivery for larger datasets
 - [ ] Admin/employee web or mobile client
 

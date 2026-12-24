@@ -20,6 +20,9 @@ class Target extends Model
         'recreated_from_target_id',
         'recreated_goal_amount',
         'target_services',
+        'achieved_services',
+        'progress',
+        'service_distribution',
     ];
 
     public function branch()

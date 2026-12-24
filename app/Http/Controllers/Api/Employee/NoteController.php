@@ -79,6 +79,9 @@ class NoteController extends Controller
         if ($user->type !== 'branch-manager' || $note->branch_manager_id !== $user->id) {
             return response()->json(['error' => ' غير مصرح لك بمراجعة هذه الملاحظة.'], 403);
         }
+        if ($note->status === 'reviewed') {
+            return response()->json(['error' => ' تمت مراجعة هذه الملاحظة بالفعل.'], 422);
+        }
 
         $note->update(['status' => 'reviewed']);
         $note->employee->notify(new NoteReviewedNotification($note));

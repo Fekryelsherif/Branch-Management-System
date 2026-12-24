@@ -11,10 +11,13 @@ class RegionTargetController extends Controller
 {
     private array $availableServices = [];
 
-    public function __construct()
+    private function serviceName(int $id): string
     {
-        // تحميل أسماء الخدمات لسهولة الاستخدام لاحقًا
-        $this->availableServices = Service::pluck('name', 'id')->toArray();
+        if ($this->availableServices === []) {
+            $this->availableServices = Service::pluck('name', 'id')->toArray();
+        }
+
+        return $this->availableServices[$id] ?? 'غير معروف';
     }
 
     /**
@@ -116,6 +119,11 @@ public function store(Request $request)
         'service_ratios.*.ratio' => 'required|numeric|min:0',
     ]);
 
+    $branch = \App\Models\Branch::findOrFail($validated['branch_id']);
+    if ($branch->region_id !== $user->region?->id) {
+        return response()->json(['message' => '❌ هذا الفرع لا يتبع منطقتك.'], 403);
+    }
+
     // التأكد من أن النسبة الإجمالية تساوي 100%
     $totalRatio = collect($validated['service_ratios'])->sum('ratio');
     if (round($totalRatio, 2) !== 100.00) {
@@ -141,7 +149,7 @@ public function store(Request $request)
     // توزيع التارجت حسب النسب
     $distribution = [];
     foreach ($validated['service_ratios'] as $item) {
-        $serviceName = $this->availableServices[$item['service_id']] ?? 'غير معروف';
+        $serviceName = $this->serviceName((int) $item['service_id']);
         $distribution[$serviceName] = round(($item['ratio'] / 100) * $validated['target_services']);
     }
 
@@ -209,7 +217,7 @@ public function update(Request $request, $id)
         $newDist = [];
 
         foreach ($validated['service_ratios'] as $item) {
-            $serviceName = $this->availableServices[$item['service_id']] ?? 'غير معروف';
+            $serviceName = $this->serviceName((int) $item['service_id']);
             $newDist[$serviceName] = round(($item['ratio'] / 100) * $newTarget);
         }
 

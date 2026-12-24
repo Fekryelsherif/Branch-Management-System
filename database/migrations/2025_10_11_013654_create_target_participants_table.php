@@ -15,7 +15,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('target_id')->constrained('targets')->onDelete('cascade');
             $table->foreignId('employee_id')->constrained('users')->onDelete('cascade');
-            $table->enum('status', ['pending', 'in_progress', 'completed'])->default('pending');
+            $table->enum('status', ['pending', 'accepted', 'rejected', 'in_progress', 'completed'])->default('pending');
            // $table->integer('target_quantity')->default(0);
             $table->unsignedInteger('progress')->default(0); // نسبة تنفيذ (0-100)
             $table->timestamps();

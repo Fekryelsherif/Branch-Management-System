@@ -15,7 +15,7 @@ class EmployeeMiddleware
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if (!auth()->check() || auth()->user()->type !== 'employee') {
+        if ($request->user() === null || $request->user()->type !== 'employee') {
             return response()->json(['message' => 'Access denied. Employees only.'], 403);
         }
         return $next($request);

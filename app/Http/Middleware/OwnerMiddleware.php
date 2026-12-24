@@ -15,7 +15,7 @@ class OwnerMiddleware
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if (!auth()->check() || auth()->user()->type !== 'owner') {
+        if ($request->user() === null || $request->user()->type !== 'owner') {
             return response()->json(['message' => 'Access denied. Owners only.'], 403);
         }
         return $next($request);

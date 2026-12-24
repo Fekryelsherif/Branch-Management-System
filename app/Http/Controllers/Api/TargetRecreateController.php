@@ -41,11 +41,14 @@ class TargetRecreateController extends Controller
         $user = $request->user();
         $target = Target::findOrFail($id);
 
-        if (
-            $user->type === 'employee' && $target->employee_id !== $user->id ||
-            $user->type === 'branch-manager' && $target->branch_id !== $user->branch_id ||
-            $user->type === 'region-manager' && $target->branch->area_manager_id !== $user->id
-        ) {
+        $allowed = match ($user->type) {
+            'owner' => true,
+            'employee' => $target->employee_id === $user->id,
+            'branch-manager' => $target->branch_id === $user->branch_id,
+            'region-manager' => $target->branch?->region_id === $user->region?->id,
+            default => false,
+        };
+        if (!$allowed) {
             return response()->json(['message' => '❌ لا تملك صلاحية عرض هذا التارجت.'], 403);
         }
 
@@ -177,7 +180,7 @@ class TargetRecreateController extends Controller
         $user = $request->user();
         $target = Target::findOrFail($id);
 
-        if ($user->type !== 'employee' || $target->employee_id !== $user->id) {
+        if ($user->type !== 'employee' || $target->employee_id !== $user->id || $target->recreated_from_target_id === null) {
             return response()->json(['message' => '❌ لا يمكنك تعديل هذا التارجت.'], 403);
         }
 
@@ -202,7 +205,7 @@ class TargetRecreateController extends Controller
         $user = $request->user();
         $target = Target::findOrFail($id);
 
-        if ($user->type !== 'employee' || $target->employee_id !== $user->id) {
+        if ($user->type !== 'employee' || $target->employee_id !== $user->id || $target->recreated_from_target_id === null) {
             return response()->json(['message' => '❌ لا يمكنك حذف هذا التارجت.'], 403);
         }
 

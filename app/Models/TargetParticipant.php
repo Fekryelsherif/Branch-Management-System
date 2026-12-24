@@ -9,7 +9,7 @@ class TargetParticipant extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['target_id', 'employee_id', 'status', 'progress', 'target_services', 'achieved_services'];
+    protected $fillable = ['target_id', 'employee_id', 'status', 'progress'];
 
     public function target()
     {
