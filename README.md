@@ -80,15 +80,15 @@ Key design points:
 
 | Layer | Technology |
 | --- | --- |
-| Language | PHP `^8.2` |
-| Framework | Laravel `^12.0` |
+| Language | PHP `^8.3` |
+| Framework | Laravel `^13.0` |
 | Authentication | Laravel Sanctum `^4.0` (personal access tokens) |
-| API docs | L5-Swagger `^9.0` (OpenAPI, 136 operations) |
+| API docs | L5-Swagger `^12.0` (OpenAPI, 136 operations) |
 | Database | MySQL (default connection in `.env.example`) |
 | PDF generation | barryvdh/laravel-dompdf `^3.1` |
 | HTTP client | Guzzle `^7.2` |
 | Frontend tooling | Vite `^5.0`, Axios `^1.6` (default Laravel setup; no custom frontend) |
-| Testing | PHPUnit `^11.0` |
+| Testing | PHPUnit `^12.0` |
 | Dev tools | Laravel Pint, Laravel Sail, Faker, Mockery |
 
 No external services are required to run the API: cache, session, and queue default to the `file`/`sync` drivers, broadcasting defaults to `log`, and notifications are stored in the database. Redis, Pusher, mail, and S3 settings exist in `.env.example` as Laravel defaults but are not required by the application's features.
@@ -97,7 +97,7 @@ No external services are required to run the API: cache, session, and queue defa
 
 ### Prerequisites
 
-- PHP 8.2 or higher with the extensions Laravel 12 requires
+- PHP 8.3 or higher with the extensions Laravel 13 requires
 - Composer
 - MySQL (or another database supported by Laravel, configured in `.env`)
 

@@ -1,13 +1,13 @@
-# Branch Management API (Laravel 12 / PHP 8.2)
+# Branch Management API (Laravel 13 / PHP 8.3)
 # One container: Nginx + PHP-FPM, public port from EXPOSE.
 # No secrets or deployment domain are baked in; runtime variables
 # (APP_KEY, DB_*, DEMO_USER_PASSWORD, APP_URL, L5_SWAGGER_CONST_HOST,
 # CORS_ALLOWED_ORIGINS) must be provided by the hosting platform.
-FROM serversideup/php:8.2-fpm-nginx AS vendor
+FROM serversideup/php:8.3-fpm-nginx AS vendor
 COPY --chown=www-data:www-data composer.json composer.lock ./
 RUN composer install --no-dev --no-interaction --no-autoloader --no-scripts
 
-FROM serversideup/php:8.2-fpm-nginx
+FROM serversideup/php:8.3-fpm-nginx
 ENV PHP_OPCACHE_ENABLE=1 \
     APP_NAME=Branch-Management \
     APP_ENV=production \
