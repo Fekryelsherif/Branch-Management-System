@@ -179,10 +179,7 @@ return [
              *
              * @see \OpenApi\scan
              */
-            'analyser' => new \OpenApi\Analysers\ReflectionAnalyser([
-                new \OpenApi\Analysers\AttributeAnnotationFactory(),
-                new \OpenApi\Analysers\DocBlockAnnotationFactory(),
-            ]),
+            'analyser' => null, // set at runtime in AppServiceProvider (config must stay serializable for config:cache)
 
             /**
              * analysis: defaults to a new \OpenApi\Analysis .
