@@ -6,6 +6,27 @@ The system also covers the surrounding operations of a branch network: clients a
 
 > This is a backend API project. There is no bundled frontend beyond Laravel's default welcome page; the API is designed to be consumed by a separate web or mobile client.
 
+## Live Interactive Demo
+
+- **Live API:** https://branch-management-system.dockhosting.cloud
+- **Swagger UI (136 operations):** https://branch-management-system.dockhosting.cloud/api/documentation
+
+This is a fully interactive sandbox with seeded demo data — log in with any
+account below and try the real workflows (record sales, manage targets and
+challenges, approve loans, export reports). All demo accounts share the
+password `Demo@Branch2026!`:
+
+| Role | Email |
+| --- | --- |
+| Owner | `owner@branch.test` |
+| Region manager | `region@branch.test` |
+| Branch manager | `manager@branch.test` |
+| Employee | `employee@branch.test` |
+
+These are public demo credentials for the sandbox only. The demo runs on
+DockHosting's free plan with a TiDB Cloud (MySQL-compatible) database, so
+the first request after an idle period may take a few seconds.
+
 ## Highlights
 
 - **Four-level organization hierarchy** — owner → region managers → branch managers → employees, with regions, cities, and branches as first-class entities.
@@ -245,20 +266,20 @@ Swagger UI is available at `/api/documentation` and the OpenAPI JSON at
 php artisan l5-swagger:generate
 ```
 
-## Deployment Preparation
+## Deployment
 
-A single-container `Dockerfile` (Nginx + PHP-FPM on port 8080) is included.
-Migrations run at container startup; seeding is controlled by
-`AUTORUN_LARAVEL_MIGRATION_SEED`. Secrets and the deployment domain are
-provided through environment variables only — see `.env.example`.
-This project has not been deployed live yet, so there is no public demo link.
+The live demo above runs on DockHosting's free plan from the included
+single-container `Dockerfile` (Nginx + PHP-FPM on port 8080), backed by a
+TiDB Cloud database. Migrations run at container startup; seeding is
+controlled by `AUTORUN_LARAVEL_MIGRATION_SEED`. Secrets and the deployment
+domain are provided through environment variables only — see `.env.example`.
 
 ## Current Limitations
 
 - API-only: no frontend client is included.
 - Password reset flow is not enabled.
 - A few legacy endpoint names remain for compatibility.
-- No live deployment yet; demo credentials will be published only after live verification.
+- The live demo runs on free-tier hosting, so it may sleep when idle and the first request can be slow.
 
 ## Roadmap
 
@@ -267,7 +288,7 @@ This project has not been deployed live yet, so there is no public demo link.
 - [ ] API Resources for consistent response shaping and pagination on list endpoints
 - [x] Remove duplicated route definitions and apply role middleware per route group
 - [x] OpenAPI/Swagger documentation
-- [ ] Live deployment with an interactive demo sandbox
+- [x] Live deployment with an interactive demo sandbox
 - [ ] Queued report generation and notification delivery for larger datasets
 - [ ] Admin/employee web or mobile client
 
