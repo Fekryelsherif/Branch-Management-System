@@ -16,7 +16,6 @@ ENV PHP_OPCACHE_ENABLE=1 \
     LOG_LEVEL=info \
     DB_CONNECTION=mysql \
     DB_PORT=4000 \
-    DB_DATABASE=branch_management \
     MYSQL_ATTR_SSL_CA=/etc/ssl/certs/ca-certificates.crt \
     CACHE_DRIVER=file \
     SESSION_DRIVER=file \
@@ -28,8 +27,7 @@ ENV PHP_OPCACHE_ENABLE=1 \
     MAIL_FROM_NAME=Branch-Management \
     L5_SWAGGER_GENERATE_ALWAYS=true \
     PORT=8080 \
-    AUTORUN_ENABLED=true \
-    AUTORUN_LARAVEL_MIGRATION_SEED=false
+    AUTORUN_ENABLED=true
 COPY --chown=www-data:www-data --from=vendor /var/www/html/vendor ./vendor
 COPY --chown=www-data:www-data . .
 RUN composer dump-autoload --no-dev --optimize \
