@@ -1,5 +1,9 @@
 # Branch Management System API
 
+[![Tests](https://github.com/Fekryelsherif/Branch-Management-System/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Fekryelsherif/Branch-Management-System/actions/workflows/tests.yml)
+
+[Swagger](https://branch-management-system.dockhosting.cloud/api/documentation) · [CI](https://github.com/Fekryelsherif/Branch-Management-System/actions/workflows/tests.yml)
+
 A Laravel REST API for running a multi-branch, service-based sales organization. It models the full management hierarchy — owner, region (area) managers, branch managers, and employees — and connects day-to-day selling to structured performance management: employees record sales of services to clients, and each sale advances the employee's progress against assigned **targets** and time-boxed **challenges**, calculates **commissions**, and feeds role-specific dashboards with CSV/PDF reporting.
 
 The system also covers the surrounding operations of a branch network: clients and their subscribed services, employee notes to managers, loan (salary advance) requests with approval workflow, and database notifications for the events that matter to each role.
