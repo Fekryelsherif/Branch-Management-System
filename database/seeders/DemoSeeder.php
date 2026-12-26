@@ -168,7 +168,7 @@ class DemoSeeder extends Seeder
                 ['branch_id' => $alphaBranch->id, 'title' => 'Demo Alpha Sales Challenge'],
                 [
                     'branch_manager_id' => $manager->id, 'description' => 'Sell internet plans this month.',
-                    'reward' => 'Demo bonus', 'start_date' => $start, 'end_date' => $end, 'status' => 'active',
+                    'reward' => 500, 'start_date' => $start, 'end_date' => $end, 'status' => 'active',
                 ]
             );
             ChallengeService::updateOrCreate(
